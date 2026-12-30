@@ -28,13 +28,16 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
@@ -52,6 +55,9 @@ import net.runelite.client.ui.overlay.OverlayUtil;
 
 public class FishingSpotTrackerOverlay extends Overlay
 {
+	/** Pixels between the bottom of the circle and the fish icon. */
+	private static final int ICON_GAP = 4;
+
 	private final FishingSpotTrackerPlugin plugin;
 	private final FishingSpotTrackerConfig config;
 	private final ItemManager itemManager;
@@ -98,63 +104,76 @@ public class FishingSpotTrackerOverlay extends Overlay
 
 		// Deduplication: skip rendering multiple NPCs on the same tile
 		Set<WorldPoint> renderedTiles = new HashSet<>();
+		List<NPC> visibleSpots = new ArrayList<>();
 
 		for (NPC npc : plugin.getTrackedSpots().keySet())
 		{
-			if (npc.getId() == -1)
+			if (isVisible(FishingSpotData.findSpot(npc.getId()), config, ignoredFish)
+				&& renderedTiles.add(npc.getWorldLocation()))
 			{
-				continue;
+				visibleSpots.add(npc);
 			}
+		}
 
-			FishingSpotData spotData = FishingSpotData.findSpot(npc.getId());
-			if (spotData == null)
+		// Draw every tile before anything else, so a spot's tile can't cover
+		// the circle, text or icon of the spot next to it
+		if (config.showSpotTile())
+		{
+			for (NPC npc : visibleSpots)
 			{
-				continue;
+				Polygon tile = npc.getCanvasTilePoly();
+				if (tile != null)
+				{
+					Color color = withAlpha(getSpotColor(npc, npc.equals(activeSpot)), getAlpha());
+					OverlayUtil.renderPolygon(graphics, tile, color, new BasicStroke(config.strokeWidth()));
+				}
 			}
+		}
 
-			// Filter: static spots
-			if (spotData.isStatic() && !config.showStaticSpots())
-			{
-				continue;
-			}
-
-			// Deduplication
-			WorldPoint wp = npc.getWorldLocation();
-			if (!renderedTiles.add(wp))
-			{
-				continue;
-			}
-
-			// Filter: skip spot entirely if all its fish are ignored
-			if (!ignoredFish.isEmpty() && spotData.getDisplayFish(ignoredFish) == null)
-			{
-				continue;
-			}
-
-			boolean isActive = npc.equals(activeSpot);
-			boolean isNewest = npc.equals(newestSpot);
-			renderSpotOverlay(graphics, npc, spotData, isActive, isNewest, ignoredFish);
+		for (NPC npc : visibleSpots)
+		{
+			renderSpotOverlay(graphics, npc, FishingSpotData.findSpot(npc.getId()),
+				npc.equals(activeSpot), npc.equals(newestSpot), ignoredFish);
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the filter settings allow a spot to be shown. Used by both the
+	 * main overlay and the minimap so they always show the same spots.
+	 */
+	static boolean isVisible(FishingSpotData spotData, FishingSpotTrackerConfig config, Set<String> ignoredFish)
+	{
+		return spotData != null
+			&& (config.showStaticSpots() || !spotData.isStatic())
+			&& spotData.getDisplayFish(ignoredFish) != null;
+	}
+
+	private Color getSpotColor(NPC npc, boolean isActive)
+	{
+		return isActive
+			? config.activeColor()
+			: blendColors(config.freshColor(), config.expiredColor(), plugin.getSpotProgress(npc));
+	}
+
+	private int getAlpha()
+	{
+		return Math.max(0, Math.min(255, config.circleOpacity()));
+	}
+
+	private static Color withAlpha(Color color, int alpha)
+	{
+		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
 	}
 
 	private void renderSpotOverlay(Graphics2D graphics, NPC npc, FishingSpotData spotData,
 		boolean isActive, boolean isNewest, Set<String> ignoredFish)
 	{
 		double progress = plugin.getSpotProgress(npc);
-		Color baseColor;
-		if (isActive)
-		{
-			baseColor = config.activeColor();
-		}
-		else
-		{
-			baseColor = blendColors(config.freshColor(), config.expiredColor(), progress);
-		}
-
-		int alpha = Math.max(0, Math.min(255, config.circleOpacity()));
-		Color strokeColor = new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), alpha);
+		Color baseColor = getSpotColor(npc, isActive);
+		int alpha = getAlpha();
+		Color strokeColor = withAlpha(baseColor, alpha);
 
 		// Render pie-timer circle
 		if (config.showCircle())
@@ -162,89 +181,109 @@ public class FishingSpotTrackerOverlay extends Overlay
 			renderCircleHighlight(graphics, npc, strokeColor, alpha, baseColor, progress);
 		}
 
-		// Position for text elements — use canvas text location
+		// The circle, text and icon are all placed from this one point, so they
+		// keep the same spacing at every zoom level and camera angle
 		Point canvasPoint = npc.getCanvasTextLocation(graphics, "", npc.getLogicalHeight() + 40);
 		if (canvasPoint == null)
 		{
 			return;
 		}
 
+		int centerX = canvasPoint.getX();
 		int radius = config.circleRadius();
+		int timerY = canvasPoint.getY() - radius - 8;
 
 		// Timer text (with optional star prefix for newest spot)
-		if (config.showTimer())
+		String timerText = getTimerText(npc, spotData, isNewest);
+		if (timerText != null)
 		{
-			Integer spawnTick = plugin.getSpawnTick(npc);
-			if (spawnTick != null)
-			{
-				int elapsedTicks = plugin.getClient().getTickCount() - spawnTick;
-				int elapsedSeconds = elapsedTicks * 600 / 1000;
-				int minutes = elapsedSeconds / 60;
-				int seconds = elapsedSeconds % 60;
-
-				String timerText;
-				if (spotData.isUnpredictable())
-				{
-					timerText = String.format("%d:%02d (?)", minutes, seconds);
-				}
-				else
-				{
-					timerText = String.format("%d:%02d", minutes, seconds);
-				}
-
-				// Prepend star for newest spot
-				if (isNewest)
-				{
-					timerText = "\u2605 " + timerText;
-				}
-
-				Point textPoint = new Point(canvasPoint.getX(),
-					canvasPoint.getY() - radius - 8);
-
-				if (isNewest)
-				{
-					Color badgeColor = new Color(255, 215, 0, alpha);
-					OverlayUtil.renderTextLocation(graphics, textPoint, timerText, badgeColor);
-				}
-				else
-				{
-					OverlayUtil.renderTextLocation(graphics, textPoint, timerText, strokeColor);
-				}
-			}
-		}
-		else if (isNewest)
-		{
-			// Timer is off but badge is on — show just the star
-			String badge = "\u2605";
-			Color badgeColor = new Color(255, 215, 0, alpha);
-			Point badgePoint = new Point(canvasPoint.getX(), canvasPoint.getY() - radius - 8);
-			OverlayUtil.renderTextLocation(graphics, badgePoint, badge, badgeColor);
+			Color timerColor = isNewest ? new Color(255, 215, 0, alpha) : strokeColor;
+			renderCenteredText(graphics, centerX, timerY, timerText, timerColor);
 		}
 
 		// Resolve which fish to display based on ignore filter
 		FishingSpotData.Fish displayFish = spotData.getDisplayFish(ignoredFish);
+		boolean showIcon = config.showFishIcon() && displayFish != null;
 
 		// Spot name (shows highest-level unfiltered fish name)
 		if (config.showSpotName())
 		{
 			String displayName = (displayFish != null) ? displayFish.getName() : spotData.getName();
-			Point namePoint = new Point(canvasPoint.getX(), canvasPoint.getY() + radius + 16);
-			OverlayUtil.renderTextLocation(graphics, namePoint, displayName, strokeColor);
+			int nameY;
+			if (!showIcon)
+			{
+				nameY = canvasPoint.getY() + radius + 16;
+			}
+			else if (timerText != null)
+			{
+				// The icon takes the space below the circle, so stack the name on the timer
+				nameY = timerY - graphics.getFontMetrics().getHeight();
+			}
+			else
+			{
+				nameY = timerY;
+			}
+			renderCenteredText(graphics, centerX, nameY, displayName, strokeColor);
 		}
 
 		// Fish icon (hidden if all fish at this spot are ignored)
-		if (config.showFishIcon() && displayFish != null)
+		if (showIcon)
 		{
 			BufferedImage icon = itemManager.getImage(displayFish.getItemId());
 			if (icon != null)
 			{
-				Point iconPoint = npc.getCanvasImageLocation(icon, npc.getLogicalHeight() / 2);
-				if (iconPoint != null)
-				{
-					OverlayUtil.renderImageLocation(graphics, iconPoint, icon);
-				}
+				int iconTop = canvasPoint.getY() + radius + ICON_GAP;
+				renderFishIcon(graphics, centerX, iconTop, icon, config.fishIconSize());
 			}
 		}
+	}
+
+	/**
+	 * Returns the text to show above the circle, or null if there is none.
+	 */
+	private String getTimerText(NPC npc, FishingSpotData spotData, boolean isNewest)
+	{
+		if (!config.showTimer())
+		{
+			// Timer is off but badge is on: show just the star
+			return isNewest ? "\u2605" : null;
+		}
+
+		Integer spawnTick = plugin.getSpawnTick(npc);
+		if (spawnTick == null)
+		{
+			return null;
+		}
+
+		int elapsedTicks = plugin.getClient().getTickCount() - spawnTick;
+		int elapsedSeconds = elapsedTicks * 600 / 1000;
+		String text = String.format("%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60);
+		if (spotData.isUnpredictable())
+		{
+			text += " (?)";
+		}
+		return isNewest ? "\u2605 " + text : text;
+	}
+
+	static void renderCenteredText(Graphics2D graphics, int centerX, int baselineY, String text, Color color)
+	{
+		int x = centerX - graphics.getFontMetrics().stringWidth(text) / 2;
+		OverlayUtil.renderTextLocation(graphics, new Point(x, baselineY), text, color);
+	}
+
+	/**
+	 * Draws the icon at the chosen size, centered on centerX with its top edge at topY.
+	 * Scales while drawing instead of keeping a resized copy, because ItemManager
+	 * returns a blank image that it fills in later.
+	 */
+	static void renderFishIcon(Graphics2D graphics, int centerX, int topY, BufferedImage icon, FishIconSize size)
+	{
+		Dimension scaled = size.scaled(icon.getWidth(), icon.getHeight());
+
+		Graphics2D g = (Graphics2D) graphics.create();
+		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		g.drawImage(icon, centerX - scaled.width / 2, topY, scaled.width, scaled.height, null);
+		g.dispose();
 	}
 
 	private void renderCircleHighlight(Graphics2D graphics, NPC npc, Color strokeColor,
@@ -292,7 +331,7 @@ public class FishingSpotTrackerOverlay extends Overlay
 		}
 	}
 
-	private static Set<String> parseIgnoredFish(String configValue)
+	static Set<String> parseIgnoredFish(String configValue)
 	{
 		if (configValue == null || configValue.trim().isEmpty())
 		{

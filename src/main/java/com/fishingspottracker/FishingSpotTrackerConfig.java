@@ -188,15 +188,39 @@ public interface FishingSpotTrackerConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "fishIconSize",
+		name = "Fish Icon Size",
+		description = "Size of the fish item sprite",
+		position = 7,
+		section = displaySection
+	)
+	default FishIconSize fishIconSize()
+	{
+		return FishIconSize.LARGE;
+	}
+
+	@ConfigItem(
 		keyName = "showNewestBadge",
 		name = "Show Newest Spot Badge",
 		description = "Mark the most recently spawned spot (least likely to move)",
-		position = 7,
+		position = 8,
 		section = displaySection
 	)
 	default boolean showNewestBadge()
 	{
 		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showSpotTile",
+		name = "Highlight Spot Tile",
+		description = "Outline the tile under each fishing spot in the same color as its circle",
+		position = 9,
+		section = displaySection
+	)
+	default boolean showSpotTile()
+	{
+		return false;
 	}
 
 	// ── Filtering ──────────────────────────────────────────────────────
