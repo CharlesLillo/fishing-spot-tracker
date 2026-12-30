@@ -28,6 +28,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.util.Set;
 import javax.inject.Inject;
 import net.runelite.api.NPC;
 import net.runelite.api.Point;
@@ -63,20 +64,11 @@ public class FishingSpotMinimapOverlay extends Overlay
 
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+		Set<String> ignoredFish = FishingSpotTrackerOverlay.parseIgnoredFish(config.ignoredFish());
+
 		for (NPC npc : plugin.getTrackedSpots().keySet())
 		{
-			if (npc.getId() == -1)
-			{
-				continue;
-			}
-
-			FishingSpotData spotData = FishingSpotData.findSpot(npc.getId());
-			if (spotData == null)
-			{
-				continue;
-			}
-
-			if (spotData.isStatic() && !config.showStaticSpots())
+			if (!FishingSpotTrackerOverlay.isVisible(FishingSpotData.findSpot(npc.getId()), config, ignoredFish))
 			{
 				continue;
 			}

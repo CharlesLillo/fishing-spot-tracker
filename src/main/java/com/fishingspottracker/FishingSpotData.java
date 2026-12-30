@@ -59,7 +59,7 @@ public enum FishingSpotData
 	),
 	LOBSTER("Lobster / Swordfish / Tuna", 250, 530,
 		new Fish[] {
-			new Fish("Swordfish", 50, 373),
+			new Fish("Swordfish", 50, 371),
 			new Fish("Lobster", 40, 377),
 			new Fish("Tuna", 35, 359)
 		},
@@ -103,8 +103,8 @@ public enum FishingSpotData
 	),
 	BARB_FISH("Barbarian Fishing", 250, 530,
 		new Fish[] {
-			new Fish("Leaping Sturgeon", 70, 11330),
-			new Fish("Leaping Salmon", 58, 11329),
+			new Fish("Leaping Sturgeon", 70, 11332),
+			new Fish("Leaping Salmon", 58, 11330),
 			new Fish("Leaping Trout", 48, 11328)
 		},
 		1542, 7323
@@ -125,7 +125,7 @@ public enum FishingSpotData
 		new Fish[] {
 			new Fish("Dark Crab", 85, 11934)
 		},
-		1535, 1536
+		1535
 	),
 	SQUID("Swordtip / Jumbo Squid", 250, 530,
 		new Fish[] {
@@ -136,9 +136,10 @@ public enum FishingSpotData
 	),
 	CAMDOZAAL("Camdozaal Fishing", 250, 530,
 		new Fish[] {
-			new Fish("Guppy", 33, 25652),
-			new Fish("Cavefish", 20, 25654),
-			new Fish("Tetra", 5, 25656)
+			new Fish("Catfish", 46, 25670),
+			new Fish("Tetra", 33, 25664),
+			new Fish("Cavefish", 20, 25658),
+			new Fish("Guppy", 7, 25652)
 		},
 		10686
 	),
@@ -148,18 +149,12 @@ public enum FishingSpotData
 		},
 		10653
 	),
-	CIVITAS("Civitas illa Fortis Park", 250, 530,
-		new Fish[] {
-			new Fish("Barblore", 15, 29325)
-		},
-		13329
-	),
 
 	// ── Fast-rotation spots ────────────────────────────────────────────
 	COMMON_TENCH("Aerial Fishing", 10, 19,
 		new Fish[] {
-			new Fish("Greater Siren", 91, 22827),
-			new Fish("Mottled Eel", 68, 22828),
+			new Fish("Greater Siren", 91, 22835),
+			new Fish("Mottled Eel", 68, 22832),
 			new Fish("Common Tench", 56, 22829),
 			new Fish("Bluegill", 43, 22826)
 		},
@@ -167,8 +162,8 @@ public enum FishingSpotData
 	),
 	FRENZIED_AERIAL("Frenzied Aerial Fishing", 28, 28,
 		new Fish[] {
-			new Fish("Greater Siren", 91, 22827),
-			new Fish("Mottled Eel", 68, 22828),
+			new Fish("Greater Siren", 91, 22835),
+			new Fish("Mottled Eel", 68, 22832),
 			new Fish("Common Tench", 56, 22829),
 			new Fish("Bluegill", 43, 22826)
 		},
@@ -220,6 +215,24 @@ public enum FishingSpotData
 		},
 		10565, 10568, 10569
 	),
+	DARK_CRAB_RESOURCE_AREA("Dark Crab (Resource Area)", 10000, 10000,
+		new Fish[] {
+			new Fish("Dark Crab", 85, 11934)
+		},
+		1536
+	),
+	CIVITAS("Civitas illa Fortis Park", 10000, 10000,
+		new Fish[] {
+			new Fish("House Keys", 1, 29325)
+		},
+		13329
+	),
+	STRANGLEWOOD("The Stranglewood", 10000, 10000,
+		new Fish[] {
+			new Fish("Pike", 1, 349)
+		},
+		12267
+	),
 
 	// ── Boat fishing spots (Sailing, fished from a boat; never move) ───
 	BOAT_SHRIMP("Boat: Shrimp / Anchovies", 10000, 10000,
@@ -238,7 +251,7 @@ public enum FishingSpotData
 	),
 	BOAT_LOBSTER("Boat: Lobster / Swordfish / Tuna", 10000, 10000,
 		new Fish[] {
-			new Fish("Swordfish", 50, 373),
+			new Fish("Swordfish", 50, 371),
 			new Fish("Lobster", 40, 377),
 			new Fish("Tuna", 35, 359)
 		},
